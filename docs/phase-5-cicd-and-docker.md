@@ -211,7 +211,7 @@ docker run --rm --user "$(id -u):$(id -g)" --env-file .env \
 
 Alternatively, mount JSON configs read-only and select them with `EVAL_CONFIG_PATH`
 and `REPORT_CONFIG_PATH`. The fields and environment names are documented in the
-[README policy table](../README.md#scoring-and-threshold-policy).
+[operations policy table](operations.md#scoring-and-threshold-policy).
 
 Docker is absent on the current university host. Its installed Podman cannot
 initialize a usable rootless user namespace under the current account/host setup,

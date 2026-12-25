@@ -5,6 +5,11 @@ Summary scoring uses a separate judge prompt (`judge.v1.0.0.yaml`). Each file
 contains its version, timestamp, system instructions, examples, and generation
 settings. Validate a change with `model-regression validate-prompt <path>`.
 
+`v2.0.0.yaml` is an intentionally degraded demo that always predicts `general`.
+Adding it in a PR exercises the live regression gate against `v1.0.0.yaml`.
+It is not the active baseline or a production candidate; close its demonstration
+PR after inspecting the failed check and reports.
+
 For a new classifier version, copy the current prompt into a new versioned file
 and update its metadata. CI compares new versions with the configured active
 baseline, currently `v1.0.0.yaml`; editing an existing classifier compares it
