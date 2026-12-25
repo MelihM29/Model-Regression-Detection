@@ -302,3 +302,38 @@ GitHub CLI/token access was absent and a GitHub connection was requested. No fil
 PR comments, Actions secrets, branch rules, or workflow runs were created remotely.
 Authentication and repository activation remain required. No live university
 completion requests or Slack messages were made during Phase 5.
+
+## GitHub activation — December 25, 2026
+
+After the user completed GitHub CLI device authentication as `MelihM29`, the
+implementation was pushed to `main` as commit
+`ef5973681a6d31a42546cbdce2940a337a4b1eef`. This supersedes the earlier unpublished
+status above. The Actions secret name `MLCLOUD_API_KEY` and variables
+`MLCLOUD_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017` and
+`MLCLOUD_ALLOW_INSECURE=true` were verified without retrieving or printing secret
+values. Tracked files were checked against locally configured credentials;
+`.env`, `.venv`, and generated artifacts were excluded.
+
+[PR #1](https://github.com/MelihM29/Model-Regression-Detection/pull/1) adds prompt
+maintenance documentation. Its first
+[workflow run](https://github.com/MelihM29/Model-Regression-Detection/actions/runs/51695371191)
+completed successfully on GitHub-hosted Ubuntu runners:
+
+- Both test and runtime Docker images built successfully. All 263 tests passed
+  inside the test build; lint and formatting passed. The runtime image validated
+  the packaged 100-case dataset, with human reviews correctly marked pending.
+- The target-branch evaluator image ran against the proposed prompt directory.
+  The documentation-only change produced PASS with zero evaluations, as designed.
+- The `llm-regression-reports` artifact was uploaded and downloaded for inspection.
+  It contained `index.html`, `summary.json`, and `summary.md`; the JSON recorded
+  the correct baseline/candidate commit SHAs, no errors, and no model evaluations.
+- The GitHub Actions bot posted a PASS summary and artifact download link on the
+  PR. Both jobs, **Offline tests and image** and **LLM regression gate**, succeeded.
+- Branch protection was configured and read back for `main`: the required check
+  is **LLM regression gate**, restricted to the GitHub Actions app (ID 15368), with
+  strict/up-to-date checks and enforcement for administrators. Force pushes and
+  branch deletion are disabled; no additional human approval requirement was added.
+
+This verifies the actual container/runtime and CI reporting integration. It does
+not verify live university inference from a GitHub runner or measure model quality.
+No live model requests or Slack notifications were sent during activation.

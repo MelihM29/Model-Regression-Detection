@@ -96,6 +96,14 @@ container `evaluate --slack` remains available with a configured hosted report U
 
 ## GitHub activation
 
+The selected repository was activated on December 25, 2026. The implementation
+is on `main`; the university Actions secret and model variable are configured.
+`main` requires an up-to-date branch and a successful **LLM regression gate**
+check, including for administrators. [PR #1](https://github.com/MelihM29/Model-Regression-Detection/pull/1)
+verified Docker builds, offline tests, artifact publication, and the bot comment
+with a documentation-only prompt-directory change. No inference was needed.
+The checklist below describes the setup for another repository or a reset.
+
 The project directory must be the repository root so `.github/workflows/` is in
 the correct location. The local Git remote is
 `https://github.com/MelihM29/Model-Regression-Detection.git`.
@@ -220,9 +228,13 @@ validated environment overrides, official `actionlint` validation, and an actual
 built/installed Python wheel including CSS. The test-stage file layout was also
 checked using the installed wheel and an isolated copy of the container inputs.
 
-No GitHub workflow run, PR comment, required branch rule, actual Docker image run,
-or new live university inference was performed in this phase. These require the
-repository/runtime configuration above. Existing Phase 4 real reports remain in
+The first [GitHub workflow run](https://github.com/MelihM29/Model-Regression-Detection/actions/runs/51695371191)
+successfully built both Docker targets, passed 263 tests inside the test image,
+validated the packaged dataset in the runtime image, and ran the trusted evaluator
+container. It uploaded `index.html`, `summary.json`, and `summary.md` and posted a
+PASS comment on the PR. The documentation-only change intentionally made no model
+requests; university endpoint connectivity and live quality evaluation from a
+GitHub runner remain unverified. Existing Phase 4 real reports remain in
 `artifacts/` and are excluded from images and version control.
 
 Sources: [GitHub workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax),

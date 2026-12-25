@@ -237,6 +237,12 @@ alone does not prevent merges without that repository setting. Also require the 
 to be up to date before merging so the evaluated baseline matches the current
 merge target.
 
+For `MelihM29/Model-Regression-Detection`, this protection was activated on
+December 25, 2026: `main` requires the GitHub Actions **LLM regression gate**
+check and an up-to-date branch, including for administrators. Other repositories
+must configure their own rule. The first successful workflow run is recorded in
+[verification evidence](docs/verification.md#github-activation--december-25-2026).
+
 Publishing changes requires authenticated GitHub access and repository write
 permissions. Maintainers configure Actions secrets and required checks in the
 repository settings. A GitHub password or token should not be pasted into chat.
