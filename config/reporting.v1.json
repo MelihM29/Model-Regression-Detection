@@ -1,0 +1,5 @@
+{
+  "trend_runs": 20,
+  "drift_window": 7,
+  "drift_threshold": 0.90
+}

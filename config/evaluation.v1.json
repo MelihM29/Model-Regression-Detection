@@ -1,0 +1,7 @@
+{
+  "concurrency": 3,
+  "request_deadline_seconds": 150.0,
+  "summary_pass_score": 4,
+  "warning_delta": 0.03,
+  "critical_delta": 0.08
+}

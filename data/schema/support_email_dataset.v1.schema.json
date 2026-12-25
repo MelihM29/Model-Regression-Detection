@@ -1,0 +1,262 @@
+{
+  "$defs": {
+    "ClassificationResult": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": [
+            "billing",
+            "technical",
+            "account",
+            "general"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "summary"
+      ],
+      "title": "ClassificationResult",
+      "type": "object"
+    },
+    "DatasetCase": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^email-\\d{4}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input": {
+          "maxLength": 50000,
+          "minLength": 1,
+          "title": "Input",
+          "type": "string"
+        },
+        "expected_output": {
+          "$ref": "#/$defs/ClassificationResult"
+        },
+        "expected_difficulty": {
+          "enum": [
+            "easy",
+            "medium",
+            "hard"
+          ],
+          "title": "Expected Difficulty",
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "de",
+            "en",
+            "mixed"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Tags",
+          "type": "array"
+        },
+        "notes": {
+          "minLength": 1,
+          "title": "Notes",
+          "type": "string"
+        },
+        "human_review": {
+          "$ref": "#/$defs/HumanReview"
+        }
+      },
+      "required": [
+        "id",
+        "input",
+        "expected_output",
+        "expected_difficulty",
+        "language",
+        "tags",
+        "notes"
+      ],
+      "title": "DatasetCase",
+      "type": "object"
+    },
+    "HumanReview": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewer"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewed At"
+        }
+      },
+      "title": "HumanReview",
+      "type": "object"
+    },
+    "LabelPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "support-email-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "primary_intent": {
+          "minLength": 1,
+          "title": "Primary Intent",
+          "type": "string"
+        },
+        "tie_break_order": {
+          "items": {
+            "enum": [
+              "billing",
+              "technical",
+              "account",
+              "general"
+            ],
+            "type": "string"
+          },
+          "title": "Tie Break Order",
+          "type": "array"
+        },
+        "summary_policy": {
+          "minLength": 1,
+          "title": "Summary Policy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "primary_intent",
+        "tie_break_order",
+        "summary_policy"
+      ],
+      "title": "LabelPolicy",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "const": "ai_generated_synthetic",
+          "title": "Origin",
+          "type": "string"
+        },
+        "generator": {
+          "minLength": 1,
+          "title": "Generator",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "contains_real_customer_data": {
+          "const": false,
+          "title": "Contains Real Customer Data",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "origin",
+        "generator",
+        "description",
+        "contains_real_customer_data"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "dataset_id": {
+      "const": "support-emails",
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^v\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "label_policy": {
+      "$ref": "#/$defs/LabelPolicy"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/DatasetCase"
+      },
+      "minItems": 1,
+      "title": "Cases",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "version",
+    "created_at",
+    "provenance",
+    "label_policy",
+    "cases"
+  ],
+  "title": "EmailDataset",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

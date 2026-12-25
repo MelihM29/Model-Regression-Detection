@@ -1,0 +1,178 @@
+name: LLM regression CI
+
+# Always create the required check. The inexpensive filter below enables live inference
+# only for prompt changes, avoiding permanently pending checks on unrelated PRs.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Offline tests and image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the container build
+        run: docker build --target test --tag model-regression:test .
+      - name: Build runtime image and validate packaged dataset
+        run: |
+          docker build --tag model-regression:runtime .
+          docker run --rm model-regression:runtime validate-dataset data/datasets/support_emails.v1.0.0.json
+
+  regression:
+    name: LLM regression gate
+    needs: tests
+    if: ${{ always() }}
+    runs-on: ${{ vars.MLCLOUD_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out target-branch evaluator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Check out proposed prompts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: proposed
+          persist-credentials: false
+      - name: Detect prompt changes
+        id: changes
+        run: python3 trusted/ci/detect_changes.py --base trusted/prompts --candidate proposed/prompts
+      - name: Validate live evaluation prerequisites
+        id: preflight
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          TEST_RESULT: ${{ needs.tests.result }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          MLCLOUD_API_KEY: ${{ secrets.MLCLOUD_API_KEY }}
+          MLCLOUD_MODEL: ${{ vars.MLCLOUD_MODEL }}
+        run: |
+          if [[ "$TEST_RESULT" != success ]]; then
+            echo '::error::Offline tests or the image build failed.'
+            exit 1
+          fi
+          if [[ "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
+            echo '::error::Live inference is blocked for fork PRs. Review and copy the prompt changes to a trusted repository branch.'
+            exit 1
+          fi
+          if [[ -L proposed/prompts || ! -d proposed/prompts ]]; then
+            echo '::error::The proposed prompts directory must exist and cannot be a symlink.'
+            exit 1
+          fi
+          if [[ -z "$MLCLOUD_API_KEY" || -z "$MLCLOUD_MODEL" ]]; then
+            echo '::error::Configure the MLCLOUD_API_KEY Actions secret and MLCLOUD_MODEL Actions variable.'
+            exit 1
+          fi
+      - name: Build target-branch evaluator image
+        if: steps.preflight.outcome == 'success'
+        run: docker build --tag model-regression:baseline trusted
+      - name: Evaluate baseline and PR prompts
+        id: evaluate
+        if: steps.preflight.outcome == 'success'
+        env:
+          MLCLOUD_API_KEY: ${{ secrets.MLCLOUD_API_KEY }}
+          MLCLOUD_MODEL: ${{ vars.MLCLOUD_MODEL }}
+          MLCLOUD_BASE_URL: ${{ vars.MLCLOUD_BASE_URL || 'https://llm.mlcloud.uni-tuebingen.de/v1' }}
+          MLCLOUD_TIMEOUT_SECONDS: ${{ vars.MLCLOUD_TIMEOUT_SECONDS || '120' }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          JUDGE_MODEL: ${{ vars.MLCLOUD_JUDGE_MODEL }}
+          ALLOW_INSECURE: ${{ vars.MLCLOUD_ALLOW_INSECURE || 'false' }}
+          EVAL_WARNING_DELTA: ${{ vars.EVAL_WARNING_DELTA || '0.03' }}
+          EVAL_CRITICAL_DELTA: ${{ vars.EVAL_CRITICAL_DELTA || '0.08' }}
+          EVAL_SUMMARY_PASS_SCORE: ${{ vars.EVAL_SUMMARY_PASS_SCORE || '4' }}
+          EVAL_CONCURRENCY: ${{ vars.EVAL_CONCURRENCY || '3' }}
+          EVAL_REQUEST_DEADLINE_SECONDS: ${{ vars.EVAL_REQUEST_DEADLINE_SECONDS || '150' }}
+        run: |
+          mkdir -p artifacts/ci proposed/prompts
+          args=()
+          if [[ "$ALLOW_INSECURE" == true ]]; then args+=(--insecure); fi
+          args+=(ci --candidate-prompts /candidate/prompts)
+          if [[ -n "$JUDGE_MODEL" ]]; then args+=(--judge-model "$JUDGE_MODEL"); fi
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --env MLCLOUD_API_KEY --env MLCLOUD_MODEL --env MLCLOUD_BASE_URL \
+            --env MLCLOUD_TIMEOUT_SECONDS --env CI_BASE_SHA --env CI_HEAD_SHA \
+            --env EVAL_WARNING_DELTA --env EVAL_CRITICAL_DELTA \
+            --env EVAL_SUMMARY_PASS_SCORE --env EVAL_CONCURRENCY --env EVAL_REQUEST_DEADLINE_SECONDS \
+            --mount "type=bind,source=$PWD/proposed/prompts,target=/candidate/prompts,readonly" \
+            --mount "type=bind,source=$PWD/artifacts/ci,target=/app/artifacts/ci" \
+            model-regression:baseline "${args[@]}"
+          result=$?
+          set -e
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          # The final gate applies this code after artifacts and the PR comment exist.
+      - name: Upload reports and raw results
+        id: artifacts
+        if: ${{ always() && steps.changes.outputs.changed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: llm-regression-reports
+          path: artifacts/ci/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Publish job summary
+        if: ${{ always() }}
+        env:
+          CHANGED: ${{ steps.changes.outputs.changed }}
+        run: |
+          if [[ -f artifacts/ci/summary.md ]]; then
+            cat artifacts/ci/summary.md >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$CHANGED" == false ]]; then
+            echo 'No prompt changes; live evaluation was not needed.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Live evaluation could not complete. Check prerequisites, container build, and logs.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Comment on the pull request
+        if: ${{ always() && steps.changes.outputs.changed == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ARTIFACT_URL: ${{ steps.artifacts.outputs.artifact-url }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- model-regression-ci -->';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const file = 'artifacts/ci/summary.md';
+            let body = fs.existsSync(file)
+              ? fs.readFileSync(file, 'utf8')
+              : `${marker}\n## LLM regression evaluation\n**Status: ERROR**\nEvaluation could not complete. Check the workflow prerequisites and logs.\n`;
+            body += `\n[Workflow logs](${runUrl})`;
+            if (process.env.ARTIFACT_URL) body += ` · [Download HTML reports](${process.env.ARTIFACT_URL})`;
+            // Avoid GitHub's comment size limit for PRs that change many prompts.
+            if (body.length > 60000) body = body.slice(0, 59000) + `\nSee full results: ${runUrl}`;
+            const issue = { ...context.repo, issue_number: context.issue.number };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const previous = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...issue, body });
+            }
+      - name: Enforce regression gate
+        if: ${{ always() }}
+        env:
+          TEST_RESULT: ${{ needs.tests.result }}
+          CHANGED: ${{ steps.changes.outputs.changed }}
+          EVAL_CODE: ${{ steps.evaluate.outputs.exit_code }}
+        run: |
+          if [[ "$TEST_RESULT" != success ]]; then exit 1; fi
+          if [[ "$CHANGED" == false ]]; then exit 0; fi
+          if [[ -z "$EVAL_CODE" ]]; then exit 1; fi
+          exit "$EVAL_CODE"
